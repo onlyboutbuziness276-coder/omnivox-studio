@@ -12,24 +12,39 @@ export function rms(x: Float32Array, start = 0, end = x.length): number {
   return Math.sqrt(sum / Math.max(1, end - start));
 }
 
-/** Power spectrum of a Hann-windowed block. `size` must be a power of two. */
-export function powerSpectrum(x: Float32Array, start: number, size: number): Float64Array {
-  const re = new Float64Array(size);
-  const im = new Float64Array(size);
-  for (let i = 0; i < size; i++) {
-    re[i] = (x[start + i] ?? 0) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+const twiddles = new Map<number, [Float64Array, Float64Array]>();
+
+/** Cosine and sine tables, computed once per FFT size. */
+function tables(size: number): [Float64Array, Float64Array] {
+  let found = twiddles.get(size);
+  if (!found) {
+    found = [
+      Float64Array.from({ length: size / 2 }, (_, k) => Math.cos((-2 * Math.PI * k) / size)),
+      Float64Array.from({ length: size / 2 }, (_, k) => Math.sin((-2 * Math.PI * k) / size)),
+    ];
+    twiddles.set(size, found);
   }
+  return found;
+}
+
+/** In-place radix-2 FFT. Length must be a power of two. */
+export function fft(re: Float64Array, im: Float64Array): void {
+  const size = re.length;
   for (let i = 1, j = 0; i < size; i++) {
     let bit = size >> 1;
     for (; j & bit; bit >>= 1) j ^= bit;
     j ^= bit;
-    if (i < j) [re[i], re[j]] = [re[j]!, re[i]!];
+    if (i < j) {
+      [re[i], re[j]] = [re[j]!, re[i]!];
+      [im[i], im[j]] = [im[j]!, im[i]!];
+    }
   }
+  const [cos, sin] = tables(size);
   for (let len = 2; len <= size; len <<= 1) {
-    const angle = (-2 * Math.PI) / len;
+    const stride = size / len;
     for (let k = 0; k < len / 2; k++) {
-      const wr = Math.cos(angle * k);
-      const wi = Math.sin(angle * k);
+      const wr = cos[k * stride]!;
+      const wi = sin[k * stride]!;
       for (let a = k; a < size; a += len) {
         const b = a + len / 2;
         const tr = re[b]! * wr - im[b]! * wi;
@@ -41,6 +56,16 @@ export function powerSpectrum(x: Float32Array, start: number, size: number): Flo
       }
     }
   }
+}
+
+/** Power spectrum of a Hann-windowed block. `size` must be a power of two. */
+export function powerSpectrum(x: Float32Array, start: number, size: number): Float64Array {
+  const re = new Float64Array(size);
+  const im = new Float64Array(size);
+  for (let i = 0; i < size; i++) {
+    re[i] = (x[start + i] ?? 0) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+  }
+  fft(re, im);
   const power = new Float64Array(size / 2);
   for (let i = 0; i < size / 2; i++) power[i] = re[i]! * re[i]! + im[i]! * im[i]!;
   return power;

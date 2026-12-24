@@ -17,6 +17,8 @@ export interface Analysis {
   peakDb: number;
   rmsDb: number;
   loudnessLufs: number | null;
+  /** Median level of the parts where the voice is active. */
+  voiceLevelDb: number;
   /** Spread between quiet and loud sung or spoken parts, in dB. */
   dynamicRangeDb: number | null;
   /** null when there are no quiet gaps to measure it in. */
@@ -103,6 +105,7 @@ export function analyze(
     peakDb: toDb(peak),
     rmsDb: toDb(rms(x)),
     loudnessLufs,
+    voiceLevelDb: percentile(active, 50),
     dynamicRangeDb,
     noiseFloorDb,
     signalToNoiseDb,

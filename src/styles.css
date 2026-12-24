@@ -80,3 +80,12 @@ summary { cursor: pointer; }
 .upload input { display: block; width: 100%; min-height: 44px; margin-top: 0.25rem; color: var(--text); }
 progress { width: 100%; accent-color: var(--slime); }
 .band { display: grid; grid-template-columns: 7.5rem 1fr 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.ab { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem; }
+.ab button[aria-pressed='true'] { background: var(--slime); color: var(--black); font-weight: 700; }
+.check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.check input { width: 1.25rem; height: 1.25rem; accent-color: var(--slime); }
+.effect { border-top: 1px solid var(--line); padding: 0.25rem 0 0.75rem; }
+.effect small { display: block; color: var(--muted); }
+.effect small.ok { color: var(--slime); }
+.slider { display: block; margin-top: 0.5rem; font-size: 0.875rem; }
+.slider input { width: 100%; min-height: 36px; accent-color: var(--slime); }

@@ -3,7 +3,7 @@ import { importFile, MAX_SECONDS } from '../audio/importFile';
 import { play } from '../audio/player';
 import { Recorder, type Recording } from '../audio/recorder';
 import { deleteTake, listTakes, loadAudio, saveTake, type TakeInfo } from '../storage/takeStore';
-import { AnalysisPanel } from './AnalysisPanel';
+import { AutoMixPanel } from './AutoMixPanel';
 
 type Status = 'idle' | 'starting' | 'recording' | 'saving';
 
@@ -226,7 +226,7 @@ export function RecorderPanel() {
                 </span>
                 <span className="actions">
                   <button className="analyze" disabled={status !== 'idle'} onClick={() => setAnalyzing(take)}>
-                    Analyze My Voice
+                    Analyze &amp; AutoMix
                   </button>
                   <button disabled={status !== 'idle'} onClick={() => togglePlay(take.id)}>
                     {playingId === take.id ? 'Stop' : 'Play'}
@@ -241,7 +241,16 @@ export function RecorderPanel() {
         )}
       </section>
 
-      {analyzing && <AnalysisPanel key={analyzing.id} take={analyzing} onClose={() => setAnalyzing(null)} />}
+      {analyzing && (
+        <AutoMixPanel
+          key={analyzing.id}
+          take={analyzing}
+          blocked={status !== 'idle' || playingId !== null}
+          onBeforePlay={stopPlaying}
+          onSaved={() => void refresh()}
+          onClose={() => setAnalyzing(null)}
+        />
+      )}
     </>
   );
 }
