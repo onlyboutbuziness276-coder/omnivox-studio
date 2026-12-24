@@ -48,3 +48,28 @@ li {
 .ok { color: var(--slime); }
 .missing { color: #ff6b6b; }
 p { color: var(--muted); font-size: 0.875rem; }
+
+.panel { margin-bottom: 1rem; }
+.transport { text-align: center; }
+.clock { font-size: 2.5rem; font-variant-numeric: tabular-nums; }
+.meter { height: 8px; margin: 0.75rem 0 1rem; background: var(--black); border-radius: 4px; overflow: hidden; }
+.meter div { height: 100%; background: var(--slime); }
+
+button {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--black);
+  color: var(--text);
+  font: inherit;
+  touch-action: manipulation;
+}
+button:disabled { opacity: 0.5; }
+
+.record { width: 100%; min-height: 56px; border-color: var(--slime); color: var(--slime); font-weight: 700; }
+.record.active { background: var(--slime); color: var(--black); }
+
+li small { display: block; color: var(--muted); }
+.actions { display: flex; gap: 0.5rem; align-items: center; }
+summary { cursor: pointer; }

@@ -1,3 +1,4 @@
+import { RecorderPanel } from './features/RecorderPanel';
 import { detectCapabilities } from './platform/capabilities';
 
 export function App() {
@@ -8,8 +9,9 @@ export function App() {
       <h1>
         Omni<span>Vox</span> Studio
       </h1>
-      <section className="panel">
-        <h2>Device check</h2>
+      <RecorderPanel />
+      <details className="panel">
+        <summary>Device check</summary>
         <ul>
           {capabilities.map((c) => (
             <li key={c.name}>
@@ -20,8 +22,8 @@ export function App() {
             </li>
           ))}
         </ul>
-        <p>This checks browser support only. Recording arrives in the next stage.</p>
-      </section>
+        <p>This checks browser support only.</p>
+      </details>
     </main>
   );
 }
