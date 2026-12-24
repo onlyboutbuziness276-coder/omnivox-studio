@@ -71,5 +71,12 @@ button:disabled { opacity: 0.5; }
 .record.active { background: var(--slime); color: var(--black); }
 
 li small { display: block; color: var(--muted); }
-.actions { display: flex; gap: 0.5rem; align-items: center; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+li:has(.analyze) { flex-direction: column; gap: 0.5rem; }
+.analyze { border-color: var(--slime); color: var(--slime); }
 summary { cursor: pointer; }
+
+.upload { display: block; margin-top: 0.75rem; text-align: left; color: var(--muted); }
+.upload input { display: block; width: 100%; min-height: 44px; margin-top: 0.25rem; color: var(--text); }
+progress { width: 100%; accent-color: var(--slime); }
+.band { display: grid; grid-template-columns: 7.5rem 1fr 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.875rem; }

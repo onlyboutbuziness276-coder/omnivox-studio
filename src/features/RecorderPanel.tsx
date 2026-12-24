@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { importFile, MAX_SECONDS } from '../audio/importFile';
 import { play } from '../audio/player';
 import { Recorder, type Recording } from '../audio/recorder';
 import { deleteTake, listTakes, loadAudio, saveTake, type TakeInfo } from '../storage/takeStore';
-
-const MAX_SECONDS = 600;
+import { AnalysisPanel } from './AnalysisPanel';
 
 type Status = 'idle' | 'starting' | 'recording' | 'saving';
 
@@ -29,6 +29,7 @@ export function RecorderPanel() {
   const [message, setMessage] = useState('');
   // A take that could not be written to storage stays here until saved or discarded.
   const [unsaved, setUnsaved] = useState<{ info: TakeInfo; recording: Recording } | null>(null);
+  const [analyzing, setAnalyzing] = useState<TakeInfo | null>(null);
   const recorder = useRef<Recorder | null>(null);
   const stopPlayback = useRef<(() => void) | null>(null);
 
@@ -71,7 +72,7 @@ export function RecorderPanel() {
       const createdAt = Date.now();
       await store(
         {
-          id: `${createdAt}-${Math.random().toString(36).slice(2, 8)}`,
+          id: newId(createdAt),
           name: `Take ${new Date(createdAt).toLocaleString()}`,
           createdAt,
           seconds: recording.samples.length / recording.sampleRate,
@@ -85,6 +86,26 @@ export function RecorderPanel() {
       setStatus('idle');
     }
   }, [store]);
+
+  const newId = (createdAt: number) => `${createdAt}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const upload = async (file: File) => {
+    stopPlaying();
+    setMessage('');
+    setStatus('saving');
+    try {
+      const recording = await importFile(file);
+      const createdAt = Date.now();
+      await store(
+        { id: newId(createdAt), name: file.name, createdAt, seconds: recording.samples.length / recording.sampleRate },
+        recording,
+      );
+    } catch (e) {
+      setMessage(describe(e));
+    } finally {
+      setStatus('idle');
+    }
+  };
 
   // iOS pauses audio in the background, so keep what we have.
   useEffect(() => {
@@ -138,6 +159,7 @@ export function RecorderPanel() {
     stopPlaying();
     try {
       await deleteTake(take.id);
+      if (analyzing?.id === take.id) setAnalyzing(null);
       await refresh();
     } catch (e) {
       setMessage(describe(e));
@@ -160,6 +182,19 @@ export function RecorderPanel() {
         >
           {{ idle: 'Record', starting: 'Starting…', recording: 'Stop', saving: 'Saving…' }[status]}
         </button>
+        <label className="upload">
+          Upload audio
+          <input
+            type="file"
+            accept="audio/*,.wav,.m4a,.mp3,.aac,.caf"
+            disabled={status !== 'idle' || unsaved !== null}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void upload(file);
+            }}
+          />
+        </label>
         {message && <p role="alert" className="missing">{message}</p>}
         {unsaved && (
           <div className="actions">
@@ -190,6 +225,9 @@ export function RecorderPanel() {
                   <small>{formatTime(take.seconds)}</small>
                 </span>
                 <span className="actions">
+                  <button className="analyze" disabled={status !== 'idle'} onClick={() => setAnalyzing(take)}>
+                    Analyze My Voice
+                  </button>
                   <button disabled={status !== 'idle'} onClick={() => togglePlay(take.id)}>
                     {playingId === take.id ? 'Stop' : 'Play'}
                   </button>
@@ -202,6 +240,8 @@ export function RecorderPanel() {
           </ul>
         )}
       </section>
+
+      {analyzing && <AnalysisPanel key={analyzing.id} take={analyzing} onClose={() => setAnalyzing(null)} />}
     </>
   );
 }
