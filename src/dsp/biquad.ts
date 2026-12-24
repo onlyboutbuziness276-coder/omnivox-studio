@@ -15,6 +15,11 @@ export function highpass(freq: number, q: number, sr: number): Coefficients {
   return normalise((1 + cos) / 2, -(1 + cos), (1 + cos) / 2, 1 + alpha, -2 * cos, 1 - alpha);
 }
 
+export function lowpass(freq: number, q: number, sr: number): Coefficients {
+  const { cos, alpha } = angle(freq, q, sr);
+  return normalise((1 - cos) / 2, 1 - cos, (1 - cos) / 2, 1 + alpha, -2 * cos, 1 - alpha);
+}
+
 export function peaking(freq: number, q: number, gainDb: number, sr: number): Coefficients {
   const { cos, alpha } = angle(freq, q, sr);
   const a = Math.pow(10, gainDb / 40);

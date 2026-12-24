@@ -1,5 +1,5 @@
 import { integratedLoudness } from '../analysis/loudness';
-import { bandpass, createFilter, filterInPlace, highpass, highShelf, notch, peaking } from './biquad';
+import { bandpass, createFilter, filterInPlace, highpass, highShelf, lowpass, notch, peaking } from './biquad';
 
 /** All effects modify the working buffer in place; the stored original is never passed in. */
 type Values = Record<string, number>;
@@ -165,4 +165,79 @@ export function output(x: Float32Array, sr: number, v: Values): string {
     x[i] = x[i]! * g;
   }
   return `Gain ${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB${most > 0.1 ? `, limited peaks by ${most.toFixed(1)} dB` : ''}`;
+}
+
+/** Ducks the lows only during "p" and "b" bursts, when they suddenly dominate. */
+export function deplosive(x: Float32Array, sr: number, v: Values): string {
+  const high = createFilter(highpass(v.frequency!, Math.SQRT1_2, sr));
+  const low = createFilter(lowpass(v.frequency!, Math.SQRT1_2, sr));
+  const attack = smooth(2, sr);
+  const release = smooth(80, sr);
+  let lowPower = 0;
+  let fullPower = 0;
+  let reduction = 0;
+  let most = 0;
+  for (let i = 0; i < x.length; i++) {
+    const input = x[i]!;
+    const l = low(input);
+    const h = high(input);
+    lowPower = 0.998 * lowPower + 0.002 * l * l;
+    fullPower = 0.998 * fullPower + 0.002 * input * input;
+    const burst = fullPower > 1e-4 && lowPower > 0.6 * fullPower;
+    const target = burst ? v.reduction! : 0;
+    const c = target > reduction ? attack : release;
+    reduction = c * reduction + (1 - c) * target;
+    most = Math.max(most, reduction);
+    // Crossfade toward a high-passed copy; with no burst the input is untouched.
+    const duck = 1 - amp(-reduction);
+    x[i] = (1 - duck) * input + duck * h;
+  }
+  return most < 0.5 ? 'No pops detected' : 'Softened low-frequency bursts';
+}
+
+/** Same dynamic cut as the de-esser, aimed at the harsh upper mids. */
+export function harsh(x: Float32Array, sr: number, v: Values): string {
+  return deess(x, sr, v).replace('sibilance', 'harshness');
+}
+
+/** Creates new upper harmonics from the highs and blends them in for brightness. */
+export function exciter(x: Float32Array, sr: number, v: Values): string {
+  const input = createFilter(highpass(v.frequency!, Math.SQRT1_2, sr));
+  const output = createFilter(highpass(v.frequency!, Math.SQRT1_2, sr));
+  const mix = v.mix! / 100;
+  for (let i = 0; i < x.length; i++) {
+    const high = input(x[i]!);
+    x[i] = x[i]! + mix * output(Math.tanh(6 * high));
+  }
+  return 'Added brightness';
+}
+
+/** Two slowly drifting short delays thicken the voice like a second take. */
+export function doubler(x: Float32Array, sr: number, v: Values): string {
+  const line = new Float32Array(Math.ceil(sr * 0.05));
+  const mix = v.mix! / 100;
+  const voices = [{ base: 0.018, rate: 0.31 }, { base: 0.029, rate: 0.47 }];
+  for (let i = 0, at = 0; i < x.length; i++, at = (at + 1) % line.length) {
+    const input = x[i]!;
+    line[at] = input;
+    let wet = 0;
+    for (const voice of voices) {
+      const delaySamples = (voice.base + 0.002 * Math.sin((2 * Math.PI * voice.rate * i) / sr)) * sr;
+      const read = (at - delaySamples + line.length) % line.length;
+      const first = Math.floor(read);
+      const part = read - first;
+      wet += line[first]! * (1 - part) + line[(first + 1) % line.length]! * part;
+    }
+    x[i] = input + wet * 0.5 * mix;
+  }
+  return 'Doubled the voice';
+}
+
+/** Narrow telephone / radio voice. */
+export function phone(x: Float32Array, sr: number): string {
+  for (let pass = 0; pass < 2; pass++) {
+    filterInPlace(x, highpass(400, Math.SQRT1_2, sr));
+    filterInPlace(x, lowpass(3200, Math.SQRT1_2, sr));
+  }
+  return 'Band-limited to a phone sound';
 }

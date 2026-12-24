@@ -7,7 +7,8 @@ import { encodeWav } from '../src/audio/wav';
 import { denoise } from '../src/dsp/denoise';
 import * as fx from '../src/dsp/effects';
 import { render } from '../src/dsp/render';
-import { autoSettings, EFFECTS } from '../src/dsp/settings';
+import { isolate } from '../src/dsp/isolate';
+import { applyPreset, autoSettings, EFFECTS, PRESETS } from '../src/dsp/settings';
 
 const SR = 48000;
 const make = (seconds: number, f: (t: number) => number) =>
@@ -128,7 +129,7 @@ test('automatic mix changes a noisy recording and leaves the input alone', () =>
   const settings = autoSettings(analysis);
   const out = render(x, SR, analysis, settings);
   assert.deepEqual(x, copy);
-  for (const id of ['denoise', 'hum', 'gate', 'eq', 'comp', 'output'] as const) assert.ok(out.applied[id], id);
+  for (const id of ['denoise', 'hum', 'isolate', 'eq', 'comp', 'output'] as const) assert.ok(out.applied[id], id);
   const snr = (y: Float32Array) => level(y, 4.2, 4.8) - level(y, 5.2, 5.8);
   assert.ok(snr(out.samples) > snr(x) + 10, `${snr(x)} -> ${snr(out.samples)}`);
 });
@@ -148,4 +149,66 @@ test('WAV header and samples', () => {
   assert.equal(view.byteLength, 44 + SR * 2);
   assert.equal(view.getUint32(24, true), SR);
   assert.ok(Math.abs(view.getInt16(44 + 2 * 55, true) / 32767 - sine(220, 0.5)(55 / SR)) < 0.001);
+});
+
+/** A pitched, harmonic-rich stand-in for a sung note. */
+const voiceLike = (t: number) => sine(180, 0.2)(t) + sine(360, 0.1)(t) + sine(540, 0.06)(t);
+
+test('voice focus removes loud non-voice noise but keeps voice and nearby consonants', () => {
+  const hiss = noise(0.2);
+  const x = make(6, (t) => {
+    if (t >= 1 && t < 2) return voiceLike(t);
+    if (t >= 0.9 && t < 1) return hiss(); // consonant right before the note
+    if (t >= 3.5 && t < 4.5) return hiss(); // unrelated noise burst
+    return 0;
+  });
+  const before = Float32Array.from(x);
+  assert.ok(isolate(x, SR, { range: 40 }));
+  assert.ok(level(x, 3.7, 4.4) < level(before, 3.7, 4.4) - 30, 'burst removed');
+  assert.ok(Math.abs(level(x, 1.1, 1.9) - level(before, 1.1, 1.9)) < 0.2, 'voice kept');
+  assert.ok(Math.abs(level(x, 0.92, 1) - level(before, 0.92, 1)) < 1, 'consonant kept');
+});
+
+test('voice focus leaves audio alone when there is no voice', () => {
+  const x = make(2, noise(0.2));
+  const before = Float32Array.from(x);
+  assert.equal(isolate(x, SR, { range: 40 }), null);
+  assert.deepEqual(x, before);
+});
+
+test('pop remover ducks low bursts, not the voice', () => {
+  const x = make(3, (t) => (t >= 2 ? sine(60, 0.5)(t) : sine(600, 0.3)(t)));
+  const before = Float32Array.from(x);
+  fx.deplosive(x, SR, { frequency: 150, reduction: 12 });
+  assert.ok(level(x, 2.3, 3) < level(before, 2.3, 3) - 6);
+  assert.ok(Math.abs(level(x, 0.5, 1.8) - level(before, 0.5, 1.8)) < 0.3);
+});
+
+test('exciter, doubler and phone voice change the audio as described', () => {
+  const bright = make(2, sine(5000, 0.3));
+  const third = at(bright, 15000);
+  fx.exciter(bright, SR, { frequency: 4000, mix: 30 });
+  assert.ok(at(bright, 15000) - third > 30);
+  const doubled = make(2, sine(440, 0.3));
+  const plain = Float32Array.from(doubled);
+  fx.doubler(doubled, SR, { mix: 50 });
+  assert.ok(toDb(rms(doubled.map((s, i) => s - plain[i]!))) > -30);
+  assert.ok(response(100, (x) => void fx.phone(x, SR)) < -30);
+  assert.ok(response(8000, (x) => void fx.phone(x, SR)) < -25);
+  assert.ok(Math.abs(response(1200, (x) => void fx.phone(x, SR))) < 1);
+});
+
+test('every preset renders, and Max cleanup is cleaner than automatic', () => {
+  const hiss = noise(0.02);
+  const x = make(8, (t) => (Math.floor(t) % 2 === 0 ? voiceLike(t) : 0) + hiss());
+  const analysis = analyze(x, SR);
+  const auto = autoSettings(analysis);
+  const gap = (y: Float32Array) => level(y, 5.45, 5.6) - level(y, 4.2, 4.8);
+  const normal = render(x, SR, analysis, auto).samples;
+  for (const preset of PRESETS) {
+    const out = render(x, SR, analysis, applyPreset(auto, preset));
+    assert.ok(out.samples.every(Number.isFinite), preset);
+    if (preset === 'Max cleanup') assert.ok(gap(out.samples) < gap(normal) - 10, `${gap(normal)} -> ${gap(out.samples)}`);
+  }
+  assert.equal(auto.reverb.enabled, false, 'presets do not modify the automatic settings');
 });

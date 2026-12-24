@@ -6,7 +6,7 @@ import type { Recording } from '../audio/recorder';
 import { encodeWav } from '../audio/wav';
 import type { Rendered } from '../dsp/render';
 import { runMix } from '../dsp/runMix';
-import { EFFECTS, type EffectId, type Settings } from '../dsp/settings';
+import { applyPreset, autoSettings, EFFECTS, PRESETS, type EffectId, type Settings } from '../dsp/settings';
 import { loadAudio, saveTake, type TakeInfo } from '../storage/takeStore';
 import { Measurements } from './Measurements';
 
@@ -220,6 +220,24 @@ export function AutoMixPanel({ take, blocked, onBeforePlay, onSaved, onClose }: 
             <button disabled={busy || stale} onClick={() => void exportWav()}>Export WAV</button>
           </div>
           {message && <p className="ok">{message}</p>}
+
+          <h2>Presets</h2>
+          <div className="actions">
+            {PRESETS.map((preset) => (
+              <button
+                key={preset}
+                disabled={busy}
+                onClick={() => {
+                  const next = applyPreset(autoSettings(mix.analysis), preset);
+                  setSettings(next);
+                  setStale(true);
+                  void process({ analysis: mix.analysis, settings: next });
+                }}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
 
           <h2>Effects</h2>
           {EFFECTS.map((effect) => {

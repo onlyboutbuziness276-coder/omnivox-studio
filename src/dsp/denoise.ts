@@ -8,7 +8,7 @@ const HOP = SIZE / 4;
  * decision-directed Wiener gain to each frequency bin. Best for steady noise (fans, hiss, AC).
  * Returns null when the recording has no quiet stretch to learn from.
  */
-export function denoise(x: Float32Array, noiseFloorDb: number, reductionDb: number): Float32Array | null {
+export function denoise(x: Float32Array, noiseFloorDb: number, reductionDb: number, strength = 1): Float32Array | null {
   const window = Float64Array.from({ length: SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / SIZE));
   const re = new Float64Array(SIZE);
   const im = new Float64Array(SIZE);
@@ -43,7 +43,7 @@ export function denoise(x: Float32Array, noiseFloorDb: number, reductionDb: numb
   for (let start = -SIZE + HOP; start < x.length; start += HOP) {
     load(start);
     for (let k = 0; k < bins; k++) {
-      const posterior = (re[k]! * re[k]! + im[k]! * im[k]!) / noise[k]!;
+      const posterior = (re[k]! * re[k]! + im[k]! * im[k]!) / (noise[k]! * strength);
       const prior = 0.98 * previous[k]! + 0.02 * Math.max(posterior - 1, 0);
       const gain = Math.max(floor, prior / (1 + prior));
       gains[k] = gain;

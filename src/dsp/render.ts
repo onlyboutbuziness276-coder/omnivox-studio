@@ -1,6 +1,7 @@
 import type { Analysis } from '../analysis/analyze';
 import { denoise } from './denoise';
 import * as fx from './effects';
+import { isolate } from './isolate';
 import { EFFECTS, type EffectId, type Settings } from './settings';
 
 export interface Rendered {
@@ -31,12 +32,13 @@ export function render(
     if (!enabled) return;
     onProgress(index / EFFECTS.length, name);
     if (id === 'denoise') {
-      const cleaned = analysis.noiseFloorDb === null ? null : denoise(x, analysis.noiseFloorDb, values.reduction!);
+      const cleaned = analysis.noiseFloorDb === null ? null : denoise(x, analysis.noiseFloorDb, values.reduction!, values.strength);
       if (!cleaned) return; // not applied, so not reported
       x = cleaned;
       applied.denoise = `Reduced steady noise by up to ${values.reduction} dB`;
     } else {
-      applied[id] = fx[id](x, sampleRate, values);
+      const report = id === 'isolate' ? isolate(x, sampleRate, values) : fx[id](x, sampleRate, values);
+      if (report !== null) applied[id] = report;
     }
   });
   return { samples: x, sampleRate, applied };
